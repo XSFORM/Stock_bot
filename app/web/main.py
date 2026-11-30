@@ -1183,6 +1183,7 @@ async def receive_import_preview(
         r["archived"] = bool(i.get("archived"))
         r["in_invoice"] = bool(i.get("in_invoice"))
         r["duplicate"] = seen.get(key, 0) > 1
+        r["similar"] = [] if r["exists"] else (i.get("similar") or [])
         # Lines already in this invoice are unchecked by default — protects
         # against importing the same file twice.
         r["checked"] = not r["in_invoice"]
@@ -1242,8 +1243,10 @@ async def receive_import_apply_post(request: Request):
             price = float(str(form.get(f"price_{i}") or "0").replace(",", "."))
         except ValueError:
             continue
+        # "= this is sf-8192" chosen in the preview for a near-match model
+        mapped = str(form.get(f"map_{i}") or "").strip()
         rows.append({
-            "model": str(form.get(f"model_{i}") or "").strip(),
+            "model": mapped or str(form.get(f"model_{i}") or "").strip(),
             "name": str(form.get(f"name_{i}") or "").strip(),
             "qty": qty,
             "price": price,

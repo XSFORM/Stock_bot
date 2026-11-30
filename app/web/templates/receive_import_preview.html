@@ -82,6 +82,14 @@
               {% endif %}
               {% if r.in_invoice %}<div><span class="badge bg-danger imp-badge">{{ t.receive_import_st_in_invoice }}</span></div>{% endif %}
               {% if r.duplicate %}<div><span class="badge bg-info text-dark imp-badge">{{ t.receive_import_st_duplicate }}</span></div>{% endif %}
+              {% if r.similar %}
+                <select name="map_{{ i }}" class="form-select form-select-sm mt-1 imp-map" style="min-width:210px" onchange="impMapChanged(this)">
+                  <option value="">🆕 {{ t.receive_import_map_create }} {{ r.db_model }}</option>
+                  {% for s in r.similar %}
+                    <option value="{{ s.model }}">= {{ t.receive_import_map_same }} {{ s.model }} — {{ s.name }} ({{ t.receive_import_was }} {{ '%.2f' | format(s.wh_price) }})</option>
+                  {% endfor %}
+                </select>
+              {% endif %}
             </td>
             <td>
               {% if r.exists %}
@@ -121,7 +129,7 @@ function impRecalc() {
     var on = tr.querySelector('.imp-inc').checked;
     tr.classList.toggle('imp-row-off', !on);
     // unchecked rows must not block the submit with an empty required name
-    tr.querySelectorAll('input[type=text][name^="name_"]').forEach(function (inp) { inp.required = on; });
+    tr.querySelectorAll('input[type=text][name^="name_"]').forEach(function (inp) { inp.required = on && inp.style.display !== 'none'; });
     var q = parseFloat((tr.querySelector('.imp-qty').value || '0').replace(',', '.')) || 0;
     var p = parseFloat((tr.querySelector('.imp-price').value || '0').replace(',', '.')) || 0;
     tr.querySelector('.imp-line-total').textContent = (q * p).toFixed(2);
@@ -129,6 +137,20 @@ function impRecalc() {
   });
   document.getElementById('sum-qty').textContent = Math.round(qty * 100) / 100;
   document.getElementById('sum-total').textContent = total.toFixed(2);
+}
+// Picking "= this is sf-8192" turns the row into an existing-product line:
+// check it and hide the new-name input (the base name is kept).
+function impMapChanged(sel) {
+  var tr = sel.closest('tr');
+  var mapped = !!sel.value;
+  var nameInp = tr.querySelector('input[type=text][name^="name_"]');
+  if (nameInp) {
+    nameInp.style.display = mapped ? 'none' : '';
+    if (mapped) nameInp.required = false;
+  }
+  if (mapped) tr.querySelector('.imp-inc').checked = true;
+  tr.classList.toggle('imp-row-new', !mapped && tr.dataset.kind === 'new');
+  impRecalc();
 }
 function impToggleAll(cb) {
   document.querySelectorAll('tr.imp-row').forEach(function (tr) {

@@ -166,3 +166,24 @@ def test_qty_zero_updates_price_only(db):
     assert [i["model"] for i in items] == ["sf-1034S"]       # no 0-qty line
     assert sql.receive_invoice_finish(inv)[0]
     assert sql.get_stock_qty("WH1", pid) == 5                # stock +0
+
+
+def test_similar_model_suggested_not_merged(db):
+    """sf-8192S in the file, sf-8192 in the base: suggested, never auto-merged."""
+    sql = db
+    sql.add_product_simple("SONIFER", "sf-8192", "Hand Blender set 7in1", "333", "", 15.83)
+    sql.add_product_simple("SONIFER", "sf-9016", "Steam Iron", "111", "", 12.5)
+    ok, _, inv = sql.receive_invoice_start("", "WH1", "", supplier_id=1)
+    info = sql.receive_import_classify(inv, "SONIFER", ["sf-8192S", "sf-9016B", "sf-1034S"])
+    assert "id" not in info["sf-8192s"]
+    assert [s["model"] for s in info["sf-8192s"]["similar"]] == ["sf-8192"]
+    assert [s["model"] for s in info["sf-9016b"]["similar"]] == ["sf-9016"]
+    assert info["sf-1034s"]["similar"] == []
+    # the owner picks "= sf-8192" → the route sends model sf-8192 → price only
+    ok, err, stats = sql.receive_import_apply(inv, "SONIFER", [
+        {"model": "sf-8192", "name": "7 In 1 Hand Blender Set", "qty": 0, "price": 16.77},
+    ])
+    assert ok and stats["prices"] == 1 and stats["created"] == 0
+    p = sql.find_product_by_brand_model("SONIFER", "sf-8192")
+    assert p["purchase_price"] == 16.77 and p["name"] == "Hand Blender set 7in1"
+    assert sql.find_product_by_brand_model("SONIFER", "sf-8192S") is None

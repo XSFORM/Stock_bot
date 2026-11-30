@@ -6593,7 +6593,26 @@ def receive_import_classify(
                 " ORDER BY archived ASC, id ASC LIMIT 1",
                 (brand, key),
             ).fetchone()
-            info: dict[str, Any] = {"in_invoice": key in in_inv}
+            info: dict[str, Any] = {"in_invoice": key in in_inv, "similar": []}
+            if not row:
+                # Not in base — look for models that differ only by the
+                # trailing letter(s): sf-8192S ↔ sf-8192, sf-9016 ↔ sf-9016B.
+                # Never merged automatically; the preview offers a choice.
+                base = key.rstrip("abcdefghijklmnopqrstuvwxyz")
+                if base and base[-1:].isdigit():
+                    sim = conn.execute(
+                        "SELECT id, model, name, wh_price FROM products"
+                        " WHERE lower(brand) = lower(?) AND archived = 0"
+                        "   AND lower(model) != ?"
+                        "   AND (lower(model) = ? OR lower(model) GLOB ? || '[a-z]')"
+                        " ORDER BY length(model), model LIMIT 3",
+                        (brand, key, base, base),
+                    ).fetchall()
+                    info["similar"] = [
+                        {"id": int(s["id"]), "model": s["model"], "name": s["name"],
+                         "wh_price": float(s["wh_price"] or 0)}
+                        for s in sim
+                    ]
             if row:
                 info.update({
                     "id": int(row["id"]),
