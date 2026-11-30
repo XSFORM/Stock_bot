@@ -121,7 +121,8 @@ def _find_header(ws_rows: list[tuple]) -> tuple[int, dict[str, int]]:
 def parse_receive_xlsx(data: bytes, brand: str, prefixes: list[str]) -> dict[str, Any]:
     """Parse XLSX bytes. Returns {"rows": [...], "error": ""}.
 
-    Each row: {line, article, model, description, name, qty, price}.
+    Each row: {line, article, model, description, name, qty, price, price_only}.
+    price_only=True when qty is 0: only the purchase price gets updated.
     """
     try:
         import openpyxl
@@ -154,7 +155,12 @@ def parse_receive_xlsx(data: bytes, brand: str, prefixes: list[str]) -> dict[str
             continue
         qty = _to_float(cell("qty"))
         price = _to_float(cell("price"))
-        if qty is None or qty <= 0:
+        if qty is None or qty < 0:
+            continue
+        # qty == 0 → "price only": old stock item whose purchase price is
+        # raised (logistics got pricier). No receive line, stock +0.
+        price_only = qty == 0
+        if price_only and not (price and price > 0):
             continue
         description = _clean(cell("name"))
         out.append({
@@ -165,6 +171,7 @@ def parse_receive_xlsx(data: bytes, brand: str, prefixes: list[str]) -> dict[str
             "name": extract_name(description, article, brand),
             "qty": qty,
             "price": round(price or 0.0, 2),
+            "price_only": price_only,
         })
     if not out:
         return {"rows": [], "error": "no_rows"}

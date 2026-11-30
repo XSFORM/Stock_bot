@@ -179,6 +179,7 @@
     <li>✅ <strong>Есть в базе</strong> — название берётся из базы, обновляются только количество и цена закупки.</li>
     <li>🆕 <strong>Новый</strong> — модель записывается как <code>sf-1034S</code> (префикс строчными, буквы заглавными), название берётся из описания без бренда и артикула: «Sonifer AIR FRYER SF-1034S» → «Air Fryer». Название можно поправить прямо в предпросмотре.</li>
     <li>Буква в артикуле — это другой товар: <code>sf-9016</code> и <code>sf-9016B</code> никогда не склеиваются.</li>
+    <li>💲 <strong>Количество 0</strong> — только поднять приходную цену старого товара (подорожала логистика): приходная цена обновится, склад +0, строка в накладную прихода не попадает. Прошлые продажи не меняются — себестоимость в них зафиксирована на момент продажи.</li>
     <li>Позиции, которые уже есть в этом приходе, приходят без галочки — файл не загрузится дважды.</li>
     <li>Заказ поставщика с ценами в юанях не принимается — только ваш экспорт с ценами в $.</li>
   </ul>
@@ -1166,6 +1167,7 @@
     <li>✅ <strong>Bazada bar</strong> — ady bazadan alynýar, diňe sany we bahasy täzelenýär.</li>
     <li>🆕 <strong>Täze</strong> — model <code>sf-1034S</code> görnüşinde ýazylýar, ady brendsiz we artikulsyz alynýar: «Sonifer AIR FRYER SF-1034S» → «Air Fryer». Ady öňünden görmekde düzedip bolýar.</li>
     <li>Artikuldaky harp — başga haryt: <code>sf-9016</code> we <code>sf-9016B</code> hiç haçan birleşmeýär.</li>
+    <li>💲 <strong>Sany 0</strong> — köne harydyň diňe gelýän bahasyny ýokarlandyr: baha täzelenýär, ammar +0, faktura setir goşulmaýar. Öňki satuwlar üýtgemeýär.</li>
     <li>Bu kabulda eýýäm bar pozisiýalar belgisiz gelýär — faýl iki gezek girmez.</li>
   </ul>
   <p>Täze harytlar <strong>ştrih-kodsyz</strong> döredilýär. Ammar diňe «Tamamla» basylanda üýtgeýär. Ştrih-kodlar soň Pocket Catalog-da baglanýar (19-njy bölüm).</p>
@@ -1973,6 +1975,7 @@
     <li>✅ <strong>In database</strong> — the name stays as in the database; only quantity and purchase price are updated.</li>
     <li>🆕 <strong>New</strong> — the model is stored as <code>sf-1034S</code> (prefix lowercase, letters uppercase); the name is the description without brand and article: «Sonifer AIR FRYER SF-1034S» → «Air Fryer». You can edit it in the preview.</li>
     <li>A letter in the article is a different product: <code>sf-9016</code> and <code>sf-9016B</code> are never merged.</li>
+    <li>💲 <strong>Quantity 0</strong> — only raise the purchase price of an old item (logistics got pricier): price is updated, stock +0, no line in the receive invoice. Past sales are not affected — their cost is frozen at sale time.</li>
     <li>Lines already present in this receive come unchecked, so the same file is not imported twice.</li>
     <li>A supplier order priced in yuan is rejected — only your USD export is accepted.</li>
   </ul>

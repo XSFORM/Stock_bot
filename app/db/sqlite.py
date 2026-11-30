@@ -6612,12 +6612,13 @@ def receive_import_apply(
 ) -> tuple[bool, str, dict[str, int]]:
     """Add XLSX-import rows to the OPEN receive invoice in one transaction.
 
-    rows: [{model, name, qty, price}]. Existing products (case-insensitive
+    rows: [{model, name, qty, price}]. qty == 0 means "price only": the
+    purchase price is updated, no receive line, stock unchanged. Existing products (case-insensitive
     exact brand+model) keep their name; missing ones are created WITHOUT a
     barcode (it is attached later from Pocket Catalog). Stock moves only when
     the invoice is finished, exactly like manual lines.
     """
-    stats = {"lines": 0, "created": 0, "existing": 0}
+    stats = {"lines": 0, "created": 0, "existing": 0, "prices": 0}
     brand = (brand or "").strip()
     if not brand:
         return False, "brand_required", stats
@@ -6634,7 +6635,32 @@ def receive_import_apply(
                 name = (r.get("name") or "").strip()
                 qty = float(r.get("qty") or 0)
                 price = _normalize_unit_price(float(r.get("price") or 0))
-                if not model or qty <= 0:
+                if not model or qty < 0:
+                    continue
+                if qty == 0:
+                    # Price-only row: raise the purchase price of an old
+                    # stock item, stock +0, no line in the receive invoice.
+                    if price <= 0:
+                        continue
+                    prod = conn.execute(
+                        "SELECT id FROM products"
+                        " WHERE lower(brand) = lower(?) AND lower(model) = lower(?)"
+                        " ORDER BY archived ASC, id ASC LIMIT 1",
+                        (brand, model),
+                    ).fetchone()
+                    if prod:
+                        conn.execute(
+                            "UPDATE products SET wh_price = ? WHERE id = ?",
+                            (price, int(prod["id"])),
+                        )
+                    else:
+                        conn.execute(
+                            "INSERT INTO products (brand, model, name, barcode, note, wh_price)"
+                            " VALUES (?, ?, ?, '', '', ?)",
+                            (brand, model, name or model, price),
+                        )
+                        stats["created"] += 1
+                    stats["prices"] += 1
                     continue
                 prod = conn.execute(
                     "SELECT id, archived FROM products"

@@ -1186,14 +1186,26 @@ async def receive_import_preview(
         # Lines already in this invoice are unchecked by default — protects
         # against importing the same file twice.
         r["checked"] = not r["in_invoice"]
+        if r.get("price_only"):
+            # qty 0 → only the purchase price changes, no receive line, so
+            # "already in invoice" is irrelevant. A model that is not in the
+            # base is most likely a typo — unchecked by default.
+            r["in_invoice"] = False
+            r["checked"] = r["exists"]
     summary = {
         "rows": len(rows),
-        "new": sum(1 for r in rows if not r["exists"]),
-        "existing": sum(1 for r in rows if r["exists"]),
+        "new": sum(1 for r in rows if not r["exists"] and not r.get("price_only")),
+        "existing": sum(1 for r in rows if r["exists"] and not r.get("price_only")),
+        "price_only": sum(1 for r in rows if r.get("price_only")),
         "qty": sum(r["qty"] for r in rows),
         "total": round(sum(r["qty"] * r["price"] for r in rows), 2),
         "in_invoice": sum(1 for r in rows if r["in_invoice"]),
     }
+    summary["price_up"] = sum(
+        1 for r in rows
+        if r.get("price_only") and r["exists"] and r["old_price"] is not None
+        and r["price"] > r["old_price"] + 0.004
+    )
     return _render(
         request,
         "receive_import_preview.html",

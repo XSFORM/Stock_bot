@@ -54,7 +54,7 @@ def test_parser_names_and_models():
         ("SF-9016B", "Sonifer Electric Steam Iron SF-9016B", 30, 0, 12.97),
         ("SF-2115", "Sonifer ELECTRIC KETTLE SF-2115 MC", 24, 0, 11.76),
         ("SF-8197", "Sonifer 2 In 1 FOOD CHOPPER SF-8197", 12, 0, 14.7),
-        ("SF-0000", "Sonifer X SF-0000", 0, 0, 1),  # qty 0 → skipped
+        ("SF-0000", "Sonifer X SF-0000", None, 0, 1),  # empty qty → skipped (0 = price only)
     ])
     res = parse_receive_xlsx(data, "SONIFER", ["sf"])
     assert res["error"] == ""
@@ -96,7 +96,7 @@ def test_apply_existing_new_and_suffix(db):
 
     ok, err, stats = sql.receive_import_apply(inv, "SONIFER", rows)
     assert ok, err
-    assert stats == {"lines": 4, "created": 2, "existing": 2}
+    assert stats == {"lines": 4, "created": 2, "existing": 2, "prices": 0}
 
     # existing name kept, price updated
     p = sql.find_product_by_brand_model("SONIFER", "SF-2120")
@@ -134,3 +134,35 @@ def test_attach_barcode(db):
     # already has a different barcode → explicit replace required
     assert sql.attach_barcode_to_product(p["id"], "690000002")[1] == "has_other_barcode"
     assert sql.attach_barcode_to_product(p["id"], "690000002", replace=True)[0]
+
+
+def test_qty_zero_updates_price_only(db):
+    """qty 0 rows: purchase price raised, stock +0, no receive line."""
+    from app.services.receive_import import parse_receive_xlsx
+    sql = db
+    sql.add_product_simple("SONIFER", "sf-2079", "Electric Kettle", "222", "", 7.90)
+    pid = sql.find_product_by_brand_model("SONIFER", "sf-2079")["id"]
+    with sql._connect() as con:
+        con.execute("INSERT INTO stock (warehouse_code, product_id, qty) VALUES ('WH1', ?, 5)", (pid,))
+        con.commit()
+
+    data = _xlsx([
+        ("SF-1034S", "Sonifer AIR FRYER SF-1034S", 4, 0, 41.38),
+        ("SF-2079", "Sonifer ELECTRIC KETTLE SF-2079", 0, 0, 8.46),
+        ("SF-0001", "Sonifer X SF-0001", 0, 0, 0),  # qty 0 and no price → skipped
+    ])
+    rows = parse_receive_xlsx(data, "SONIFER", ["sf"])["rows"]
+    assert [(r["model"], r["price_only"]) for r in rows] == [("sf-1034S", False), ("sf-2079", True)]
+
+    ok, _, inv = sql.receive_invoice_start("", "WH1", "", supplier_id=1)
+    ok, err, stats = sql.receive_import_apply(inv, "SONIFER", [
+        {"model": r["model"], "name": r["name"], "qty": r["qty"], "price": r["price"]} for r in rows
+    ])
+    assert ok, err
+    assert stats == {"lines": 1, "created": 1, "existing": 0, "prices": 1}
+    p = sql.find_product_by_brand_model("SONIFER", "sf-2079")
+    assert p["purchase_price"] == 8.46 and p["name"] == "Electric Kettle" and p["barcode"] == "222"
+    items = sql.receive_invoice_get_items(inv)
+    assert [i["model"] for i in items] == ["sf-1034S"]       # no 0-qty line
+    assert sql.receive_invoice_finish(inv)[0]
+    assert sql.get_stock_qty("WH1", pid) == 5                # stock +0

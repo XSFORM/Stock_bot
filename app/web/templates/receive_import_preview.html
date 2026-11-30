@@ -4,6 +4,7 @@
   .imp-table td, .imp-table th { vertical-align: middle; font-size: .9rem; }
   .imp-table input.form-control-sm { padding: 2px 6px; }
   .imp-row-new { background: #fff8e1; }
+  .imp-row-price { background: #e7f6fd; }
   .imp-row-off { opacity: .45; }
   .imp-badge { font-size: .72rem; }
 </style>
@@ -21,6 +22,7 @@
     <span class="badge bg-secondary fs-6">{{ t.receive_import_sum_rows }}: {{ summary.rows }}</span>
     <span class="badge bg-success fs-6">✅ {{ t.receive_import_sum_existing }}: {{ summary.existing }}</span>
     <span class="badge bg-warning text-dark fs-6">🆕 {{ t.receive_import_sum_new }}: {{ summary.new }}</span>
+    {% if summary.price_only %}<span class="badge bg-info text-dark fs-6">💲 {{ t.receive_import_sum_price_only }}: {{ summary.price_only }}{% if summary.price_up %} (↑ {{ summary.price_up }}){% endif %}</span>{% endif %}
     <span class="badge bg-light text-dark border fs-6">{{ t.lbl_qty }}: <span id="sum-qty">{{ summary.qty | round(0) | int }}</span></span>
     <span class="badge bg-light text-dark border fs-6">{{ t.lbl_total }}: $<span id="sum-total">{{ '%.2f' | format(summary.total) }}</span></span>
   </div>
@@ -32,6 +34,7 @@
   <div class="d-flex flex-wrap gap-2 mb-2">
     <button type="button" class="btn btn-sm btn-outline-secondary" onclick="impFilter('all')">{{ t.receive_import_filter_all }}</button>
     <button type="button" class="btn btn-sm btn-outline-warning" onclick="impFilter('new')">🆕 {{ t.receive_import_filter_new }}</button>
+    {% if summary.price_only %}<button type="button" class="btn btn-sm btn-outline-info" onclick="impFilter('price')">💲 {{ t.receive_import_filter_price }}</button>{% endif %}
   </div>
 
   <form method="post" action="/receive/import/apply" data-idempotent="1" id="imp-form">
@@ -57,8 +60,8 @@
         <tbody>
           {% for r in rows %}
           {% set i = loop.index0 %}
-          <tr class="imp-row {% if not r.exists %}imp-row-new{% endif %} {% if not r.checked %}imp-row-off{% endif %}"
-              data-kind="{{ 'existing' if r.exists else 'new' }}">
+          <tr class="imp-row {% if r.price_only %}imp-row-price{% elif not r.exists %}imp-row-new{% endif %} {% if not r.checked %}imp-row-off{% endif %}"
+              data-kind="{{ 'price' if r.price_only else ('existing' if r.exists else 'new') }}">
             <td><input type="checkbox" class="imp-inc" name="inc_{{ i }}" value="1" {% if r.checked %}checked{% endif %} onchange="impRecalc()"></td>
             <td class="text-muted small">{{ loop.index }}</td>
             <td>
@@ -67,7 +70,10 @@
               <input type="hidden" name="model_{{ i }}" value="{{ r.db_model }}">
             </td>
             <td>
-              {% if r.exists %}
+              {% if r.price_only %}
+                <span class="badge bg-info text-dark imp-badge">💲 {{ t.receive_import_st_price_only }}</span>
+                {% if not r.exists %}<div><span class="badge bg-danger imp-badge">{{ t.receive_import_st_not_in_db }}</span></div>{% endif %}
+              {% elif r.exists %}
                 <span class="badge bg-success imp-badge">✅ {{ t.receive_import_st_existing }}</span>
                 {% if not r.has_barcode %}<div><span class="badge bg-light text-dark border imp-badge">{{ t.receive_import_st_no_barcode }}</span></div>{% endif %}
                 {% if r.archived %}<div><span class="badge bg-secondary imp-badge">{{ t.receive_import_st_archived }}</span></div>{% endif %}
