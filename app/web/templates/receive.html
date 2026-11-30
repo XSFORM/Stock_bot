@@ -96,6 +96,31 @@
   </div>
 
   {% if open_inv %}
+  {# ── Import from XLSX (owner's catalog export) ── #}
+  <div class="card mb-3 border-success">
+    <div class="card-body py-2">
+      <form method="post" action="/receive/import/preview" enctype="multipart/form-data"
+            class="d-flex flex-wrap gap-2 align-items-end">
+        <input type="hidden" name="invoice_id" value="{{ open_inv.id }}">
+        <div class="fw-semibold me-2 align-self-center">📥 {{ t.receive_import_title }}</div>
+        <div>
+          <label class="form-label form-label-sm mb-1">{{ t.lbl_brand }}</label>
+          <select name="brand" class="form-select form-select-sm" style="width:150px">
+            {% for b in import_brands %}
+              <option value="{{ b }}" {% if b == import_brand %}selected{% endif %}>{{ b }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="form-label form-label-sm mb-1">{{ t.receive_import_file }}</label>
+          <input type="file" name="xlsx_file" accept=".xlsx" required class="form-control form-control-sm" style="width:260px">
+        </div>
+        <button type="submit" class="btn btn-success btn-sm">{{ t.receive_import_btn_preview }}</button>
+        <div class="small text-muted w-100">{{ t.receive_import_hint }}</div>
+      </form>
+    </div>
+  </div>
+
   {# ── Line items card ── #}
   <div class="card mb-3">
     <div class="card-header py-2 fw-semibold">{{ t.receive_line_items }}</div>

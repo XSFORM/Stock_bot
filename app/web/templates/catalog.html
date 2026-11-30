@@ -129,6 +129,12 @@ var T = {
   errGeneric:      {{ t.catalog_error_generic | tojson }},
   httpsRequired:   {{ t.catalog_https_required | tojson }},
   notPaired:       {{ t.catalog_not_paired | tojson }},
+  bindFoundTitle:  {{ t.catalog_bind_found_title | tojson }},
+  bindFoundHint:   {{ t.catalog_bind_found_hint | tojson }},
+  btnBind:         {{ t.catalog_btn_bind | tojson }},
+  bindHasOther:    {{ t.catalog_bind_has_other | tojson }},
+  btnBindReplace:  {{ t.catalog_btn_bind_replace | tojson }},
+  successBound:    {{ t.catalog_success_bound | tojson }},
 };
 
 // ── Brand/prefix map from server ─────────────────────────────────────────────
@@ -390,14 +396,17 @@ function renderNewProductForm(barcode) {
       '</div>' +
       '<div class="mb-2">' +
         '<label class="form-label">' + escHtml(T.lblPrefix) + '</label>' +
-        '<select id="new-prefix" class="form-select">' +
+        '<select id="new-prefix" class="form-select" onchange="scheduleModelLookup()">' +
           '<option value="">' + escHtml(T.prefixNone) + '</option>' +
         '</select>' +
       '</div>' +
       '<div class="mb-2">' +
         '<label class="form-label">' + escHtml(T.lblModelSuffix) + '</label>' +
-        '<input id="new-model-suffix" class="form-control" placeholder="1086A">' +
+        '<input id="new-model-suffix" class="form-control" placeholder="1086A" autocomplete="off"' +
+        ' style="text-transform:uppercase" oninput="scheduleModelLookup()">' +
       '</div>' +
+      '<div id="bind-box"></div>' +
+      '<div id="create-fields">' +
       '<div class="mb-2">' +
         '<label class="form-label">' + escHtml(T.lblName) + '</label>' +
         '<input id="new-name" class="form-control">' +
@@ -411,6 +420,7 @@ function renderNewProductForm(barcode) {
         '<input class="form-control field-readonly" value="' + escHtml(barcode) + '" readonly>' +
       '</div>' +
       '<button class="btn btn-success w-100" onclick="createProduct()">' + escHtml(T.btnCreate) + '</button>' +
+      '</div>' +
       '<div id="create-error" class="text-danger mt-2" style="display:none"></div>' +
     '</div>';
 
@@ -436,6 +446,103 @@ function onBrandChange() {
   if (prefixes.length === 1) {
     prefixSel.value = prefixes[0];
   }
+  scheduleModelLookup();
+}
+
+// ── Model lookup → attach barcode to an existing product ────────────────────
+// Products added by the XLSX receive import have no barcode yet. When the
+// typed model already exists, offer to attach the scanned barcode to it
+// instead of creating a duplicate.
+var _lookupTimer = null;
+var _lookupSeq = 0;
+
+function currentModel() {
+  var prefixEl = document.getElementById('new-prefix');
+  var suffixEl = document.getElementById('new-model-suffix');
+  if (!suffixEl) return '';
+  var prefix = prefixEl ? prefixEl.value.trim() : '';
+  var suffix = suffixEl.value.trim().toUpperCase();
+  if (!suffix) return '';
+  return prefix ? (prefix + '-' + suffix) : suffix;
+}
+
+function scheduleModelLookup() {
+  if (_lookupTimer) clearTimeout(_lookupTimer);
+  _lookupTimer = setTimeout(lookupModel, 350);
+}
+
+async function lookupModel() {
+  var brandEl = document.getElementById('new-brand');
+  var box = document.getElementById('bind-box');
+  if (!brandEl || !box) return;
+  var brand = brandEl.value.trim();
+  var model = currentModel();
+  var seq = ++_lookupSeq;
+  if (!brand || !model) { showBindBox(null); return; }
+  try {
+    var res = await fetch('/api/catalog/model?brand=' + encodeURIComponent(brand) +
+                          '&model=' + encodeURIComponent(model), { headers: _catalogHeaders() });
+    if (seq !== _lookupSeq) return;  // a newer keystroke already fired
+    if (res.status === 401) { showUnpaired(); return; }
+    if (res.status === 404) { showBindBox(null); return; }
+    var data = await res.json();
+    showBindBox(data.product || null);
+  } catch (e) {
+    showBindBox(null);
+  }
+}
+
+function showBindBox(product) {
+  var box = document.getElementById('bind-box');
+  var createFields = document.getElementById('create-fields');
+  if (!box) return;
+  if (!product) {
+    box.innerHTML = '';
+    if (createFields) createFields.style.display = '';
+    return;
+  }
+  if (createFields) createFields.style.display = 'none';
+  var other = (product.barcode || '').trim();
+  var html =
+    '<div class="p-3 mb-2 rounded" style="background:#14532d;border:1px solid #22c55e">' +
+      '<div class="fw-bold mb-1">✅ ' + escHtml(T.bindFoundTitle) + '</div>' +
+      '<div class="product-info-row"><strong>' + escHtml(product.brand) + ' ' + escHtml(product.model) + '</strong></div>' +
+      '<div class="product-info-row">' + escHtml(product.name) + '</div>' +
+      '<div class="product-info-row mb-2">' + escHtml(T.lblPrice) + ': <strong>' + fmt(product.purchase_price) + ' $</strong></div>' +
+      '<div class="product-info-row small mb-2">' + escHtml(T.lblBarcode) + ': <code>' + escHtml(_currentBarcode || '') + '</code></div>';
+  if (other && other !== _currentBarcode) {
+    html +=
+      '<div class="text-warning small mb-2">⚠️ ' + escHtml(T.bindHasOther) + ' <code>' + escHtml(other) + '</code></div>' +
+      '<button class="btn btn-warning w-100" onclick="attachBarcode(' + Number(product.id) + ', true)">' + escHtml(T.btnBindReplace) + '</button>';
+  } else {
+    html +=
+      '<div class="small mb-2" style="opacity:.8">' + escHtml(T.bindFoundHint) + '</div>' +
+      '<button class="btn btn-success w-100" onclick="attachBarcode(' + Number(product.id) + ', false)">' + escHtml(T.btnBind) + '</button>';
+  }
+  html += '</div>';
+  box.innerHTML = html;
+}
+
+async function attachBarcode(productId, replace) {
+  var errEl = document.getElementById('create-error');
+  if (errEl) errEl.style.display = 'none';
+  try {
+    var res = await fetch('/api/catalog/attach', {
+      method: 'POST',
+      headers: Object.assign({'Content-Type': 'application/json'}, _catalogHeaders()),
+      body: JSON.stringify({ barcode: _currentBarcode, product_id: productId, replace: !!replace })
+    });
+    if (res.status === 401) { showUnpaired(); return; }
+    var data = await res.json();
+    if (data.ok) {
+      renderSuccess(T.successBound);
+    } else if (errEl) {
+      errEl.textContent = T.errGeneric + (data.error || '');
+      errEl.style.display = '';
+    }
+  } catch (e) {
+    if (errEl) { errEl.textContent = T.errGeneric + e.message; errEl.style.display = ''; }
+  }
 }
 
 async function createProduct() {
@@ -451,7 +558,8 @@ async function createProduct() {
   if (!suffix) { errEl.textContent = T.errModelReq; errEl.style.display = ''; return; }
   if (!name) { errEl.textContent = T.errNameReq; errEl.style.display = ''; return; }
 
-  var model = prefix ? (prefix + '-' + suffix) : suffix;
+  // letters in the model suffix are always uppercase in the base (sf-2025B)
+  var model = currentModel();
   var price = parseFloat(priceVal) || 0;
 
   try {
@@ -470,6 +578,8 @@ async function createProduct() {
     var data = await res.json();
     if (data.ok) {
       renderSuccess(T.successCreated);
+    } else if (data.error === 'model_exists' && data.product) {
+      showBindBox(data.product);
     } else {
       errEl.textContent = T.errGeneric + (data.error || '');
       errEl.style.display = '';

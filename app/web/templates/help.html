@@ -173,6 +173,16 @@
     <li>Нажмите «Завершить» — остатки обновятся автоматически, будет создан документ XLSX.</li>
   </ol>
   <p><strong>Важно:</strong> цена закупки влияет на STK (стоимость склада) и на расчёт прибыли при последующей продаже.</p>
+  <p><strong>📥 Импорт из XLSX (быстрый приход дома):</strong> когда приход открыт, над таблицей есть блок «Импорт из XLSX».
+  Выберите бренд и файл каталога (колонки <em>Артикул, Название, количество, Цена $</em> — цена закупки в USD) и нажмите «Предпросмотр».</p>
+  <ul>
+    <li>✅ <strong>Есть в базе</strong> — название берётся из базы, обновляются только количество и цена закупки.</li>
+    <li>🆕 <strong>Новый</strong> — модель записывается как <code>sf-1034S</code> (префикс строчными, буквы заглавными), название берётся из описания без бренда и артикула: «Sonifer AIR FRYER SF-1034S» → «Air Fryer». Название можно поправить прямо в предпросмотре.</li>
+    <li>Буква в артикуле — это другой товар: <code>sf-9016</code> и <code>sf-9016B</code> никогда не склеиваются.</li>
+    <li>Позиции, которые уже есть в этом приходе, приходят без галочки — файл не загрузится дважды.</li>
+    <li>Заказ поставщика с ценами в юанях не принимается — только ваш экспорт с ценами в $.</li>
+  </ul>
+  <p>Новые товары создаются <strong>без штрихкода</strong>. Склад меняется только после «Завершить». Штрихкоды привязываются потом в Pocket Catalog (раздел 19).</p>
 
   {# 6. Move #}
   <h4 id="ru-move" class="mt-4">6. Перемещение (Move / Move all)</h4>
@@ -759,6 +769,7 @@
     <li>Просмотр карточки товара: бренд, модель, название, остатки.</li>
     <li>Обновление цены закупки прямо из каталога.</li>
     <li>Добавление нового товара в каталог без входа в основной ERP.</li>
+    <li><strong>Привязка штрихкода</strong> к товару, заведённому через импорт XLSX: отсканируйте неизвестный штрихкод, введите модель (например <code>1034S</code>) — если она уже есть в базе, появится зелёная карточка и кнопка «Привязать штрихкод». Название и цена не меняются.</li>
   </ul>
   <p><strong>Аппаратный сканер штрих-кодов:</strong> Pocket Catalog может работать с внешним сканером,
   если он подключается к телефону как клавиатура — Bluetooth HID / Keyboard mode. Поставьте курсор
@@ -1148,6 +1159,16 @@
     <li>Partiýadaky her haryt üçin gaýtalaň.</li>
     <li>«Tamamlamak» düwmesine basyň — galdyklar awtomatik täzelener, XLSX resminamasy dörediler.</li>
   </ol>
+
+  <p><strong>📥 XLSX-den import (öýde çalt kabul):</strong> kabul açyk wagty tablisanyň üstünde «XLSX-den import» bölümi bar.
+  Brendi we katalog faýlyny saýlaň (sütünler: <em>Artikul, Ady, Sany, Baha $</em> — USD-de satyn alyş bahasy) we «Öňünden gör» basyň.</p>
+  <ul>
+    <li>✅ <strong>Bazada bar</strong> — ady bazadan alynýar, diňe sany we bahasy täzelenýär.</li>
+    <li>🆕 <strong>Täze</strong> — model <code>sf-1034S</code> görnüşinde ýazylýar, ady brendsiz we artikulsyz alynýar: «Sonifer AIR FRYER SF-1034S» → «Air Fryer». Ady öňünden görmekde düzedip bolýar.</li>
+    <li>Artikuldaky harp — başga haryt: <code>sf-9016</code> we <code>sf-9016B</code> hiç haçan birleşmeýär.</li>
+    <li>Bu kabulda eýýäm bar pozisiýalar belgisiz gelýär — faýl iki gezek girmez.</li>
+  </ul>
+  <p>Täze harytlar <strong>ştrih-kodsyz</strong> döredilýär. Ammar diňe «Tamamla» basylanda üýtgeýär. Ştrih-kodlar soň Pocket Catalog-da baglanýar (19-njy bölüm).</p>
 
   {# 6. Move #}
   <h4 id="tm-move" class="mt-4">6. Geçirmek</h4>
@@ -1607,6 +1628,7 @@
     <li>Haryt kartoçkasyny görmek: brend, model, at, galdyklar.</li>
     <li>Satyn alyş bahasyny katalogdan täzelemek.</li>
     <li>Esasy ERP-e girmezden täze haryt goşmak.</li>
+    <li><strong>Ştrih-kody baglamak</strong> XLSX importy bilen girizilen haryda: näbelli ştrih-kody skanirläň, modeli ýazyň (mysal <code>1034S</code>) — bazada bar bolsa ýaşyl kartoçka we «Ştrih-kody bagla» düwmesi çykar. Ady we bahasy üýtgemeýär.</li>
   </ul>
   <p><strong>Daşarky ştrik-kod skaneri:</strong> Pocket Catalog telefona klaviatura hökmünde birikýän daşarky
   skaner bilen işläp bilýär — Bluetooth HID / Keyboard mode. Ştrik-kod girişi meýdanynda kursory goýuň,
@@ -1945,6 +1967,16 @@
   </ol>
   <p><strong>Important:</strong> the purchase price affects STK (stock value) and profit calculation on
   subsequent sales.</p>
+  <p><strong>📥 Import from XLSX (fast receive from home):</strong> while a receive is open there is an «Import from XLSX» block above the table.
+  Pick the brand and the catalogue file (columns <em>Article, Name, Quantity, Price $</em> — purchase price in USD) and press «Preview».</p>
+  <ul>
+    <li>✅ <strong>In database</strong> — the name stays as in the database; only quantity and purchase price are updated.</li>
+    <li>🆕 <strong>New</strong> — the model is stored as <code>sf-1034S</code> (prefix lowercase, letters uppercase); the name is the description without brand and article: «Sonifer AIR FRYER SF-1034S» → «Air Fryer». You can edit it in the preview.</li>
+    <li>A letter in the article is a different product: <code>sf-9016</code> and <code>sf-9016B</code> are never merged.</li>
+    <li>Lines already present in this receive come unchecked, so the same file is not imported twice.</li>
+    <li>A supplier order priced in yuan is rejected — only your USD export is accepted.</li>
+  </ul>
+  <p>New products are created <strong>without a barcode</strong>. Stock changes only on «Finish». Barcodes are attached later in Pocket Catalog (section 19).</p>
 
   {# 6. Move #}
   <h4 id="en-move" class="mt-4">6. Move / Move all</h4>
@@ -2427,6 +2459,7 @@
     <li>View product card: brand, model, name, stock balances.</li>
     <li>Update the purchase price directly from the catalogue.</li>
     <li>Add a new product to the catalogue without accessing the main ERP.</li>
+    <li><strong>Attach a barcode</strong> to a product created by the XLSX import: scan the unknown barcode, type the model (e.g. <code>1034S</code>) — if it already exists a green card with «Attach barcode» appears. Name and price stay unchanged.</li>
   </ul>
   <p><strong>Hardware barcode scanner:</strong> Pocket Catalog works with an external scanner that connects
   to the phone as a keyboard — Bluetooth HID / Keyboard mode. Place the cursor in the barcode input field,

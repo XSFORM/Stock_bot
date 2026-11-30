@@ -1481,6 +1481,68 @@ def create_product_with_barcode(
         return False, str(exc), 0
 
 
+def find_product_by_brand_model(brand: str, model: str) -> Optional[dict[str, Any]]:
+    """Case-insensitive EXACT lookup by brand + model (incl. archived).
+
+    'sf-9016' never matches 'sf-9016B' — the letter suffix is a different
+    product. Only letter case is ignored ('sf-2025b' == 'sf-2025B').
+    """
+    brand = (brand or "").strip()
+    model = (model or "").strip()
+    if not brand or not model:
+        return None
+    with _connect() as conn:
+        row = conn.execute(
+            "SELECT id, brand, model, name, wh_price, barcode, archived"
+            " FROM products WHERE lower(brand) = lower(?) AND lower(model) = lower(?)"
+            " ORDER BY archived ASC, id ASC LIMIT 1",
+            (brand, model),
+        ).fetchone()
+        if not row:
+            return None
+        d = dict(row)
+        d["purchase_price"] = float(d.get("wh_price") or 0)
+        return d
+
+
+def attach_barcode_to_product(
+    product_id: int, barcode: str, replace: bool = False
+) -> tuple[bool, str, Optional[dict[str, Any]]]:
+    """Link a scanned barcode to an existing product (name/price untouched).
+
+    Errors: barcode_empty, barcode_exists (on another product),
+    product_not_found, has_other_barcode (product already has a different
+    barcode and replace=False).
+    """
+    barcode = (barcode or "").strip()
+    if not barcode:
+        return False, "barcode_empty", None
+    try:
+        with _connect() as conn:
+            prod = conn.execute(
+                "SELECT id, barcode FROM products WHERE id = ?", (int(product_id),)
+            ).fetchone()
+            if not prod:
+                return False, "product_not_found", None
+            other = conn.execute(
+                "SELECT id FROM products WHERE barcode = ? AND id != ?",
+                (barcode, int(product_id)),
+            ).fetchone()
+            if other:
+                return False, "barcode_exists", None
+            current = (prod["barcode"] or "").strip()
+            if current and current != barcode and not replace:
+                return False, "has_other_barcode", {"barcode": current}
+            conn.execute(
+                "UPDATE products SET barcode = ?, archived = 0 WHERE id = ?",
+                (barcode, int(product_id)),
+            )
+            conn.commit()
+    except Exception as exc:
+        return False, str(exc), None
+    return True, "", get_product_by_barcode_for_scan(barcode)
+
+
 def update_product_purchase_price(product_id: int, purchase_price: float) -> tuple[bool, str]:
     """Update purchase (wh) price for a product by id."""
     try:
@@ -6504,6 +6566,113 @@ def receive_item_add(
         return True, ""
     except Exception as exc:
         return False, str(exc)
+
+
+def receive_import_classify(
+    invoice_id: int, brand: str, models: list[str]
+) -> dict[str, dict[str, Any]]:
+    """For the XLSX-import preview: which models already exist / are already
+    in this open receive invoice. Keyed by lower(model)."""
+    out: dict[str, dict[str, Any]] = {}
+    with _connect() as conn:
+        in_inv = {
+            r["m"] for r in conn.execute(
+                "SELECT lower(p.model) AS m FROM receive_items ri"
+                " JOIN products p ON p.id = ri.product_id"
+                " WHERE ri.invoice_id = ? AND lower(p.brand) = lower(?)",
+                (int(invoice_id), brand),
+            ).fetchall()
+        }
+        for m in models:
+            key = (m or "").strip().lower()
+            if not key or key in out:
+                continue
+            row = conn.execute(
+                "SELECT id, model, name, wh_price, barcode, archived FROM products"
+                " WHERE lower(brand) = lower(?) AND lower(model) = ?"
+                " ORDER BY archived ASC, id ASC LIMIT 1",
+                (brand, key),
+            ).fetchone()
+            info: dict[str, Any] = {"in_invoice": key in in_inv}
+            if row:
+                info.update({
+                    "id": int(row["id"]),
+                    "model": row["model"],
+                    "name": row["name"],
+                    "wh_price": float(row["wh_price"] or 0),
+                    "has_barcode": bool((row["barcode"] or "").strip()),
+                    "archived": bool(row["archived"]),
+                })
+            out[key] = info
+    return out
+
+
+def receive_import_apply(
+    invoice_id: int, brand: str, rows: list[dict[str, Any]]
+) -> tuple[bool, str, dict[str, int]]:
+    """Add XLSX-import rows to the OPEN receive invoice in one transaction.
+
+    rows: [{model, name, qty, price}]. Existing products (case-insensitive
+    exact brand+model) keep their name; missing ones are created WITHOUT a
+    barcode (it is attached later from Pocket Catalog). Stock moves only when
+    the invoice is finished, exactly like manual lines.
+    """
+    stats = {"lines": 0, "created": 0, "existing": 0}
+    brand = (brand or "").strip()
+    if not brand:
+        return False, "brand_required", stats
+    try:
+        with _connect() as conn:
+            inv = conn.execute(
+                "SELECT id FROM receive_invoices WHERE id = ? AND status = 'OPEN'",
+                (int(invoice_id),),
+            ).fetchone()
+            if not inv:
+                return False, "invoice_not_found_or_not_open", stats
+            for r in rows:
+                model = (r.get("model") or "").strip()
+                name = (r.get("name") or "").strip()
+                qty = float(r.get("qty") or 0)
+                price = _normalize_unit_price(float(r.get("price") or 0))
+                if not model or qty <= 0:
+                    continue
+                prod = conn.execute(
+                    "SELECT id, archived FROM products"
+                    " WHERE lower(brand) = lower(?) AND lower(model) = lower(?)"
+                    " ORDER BY archived ASC, id ASC LIMIT 1",
+                    (brand, model),
+                ).fetchone()
+                if prod:
+                    pid = int(prod["id"])
+                    if prod["archived"]:
+                        conn.execute("UPDATE products SET archived = 0 WHERE id = ?", (pid,))
+                    stats["existing"] += 1
+                else:
+                    if not name:
+                        name = model
+                    cur = conn.execute(
+                        "INSERT INTO products (brand, model, name, barcode, note, wh_price)"
+                        " VALUES (?, ?, ?, '', '', ?)",
+                        (brand, model, name, price),
+                    )
+                    pid = int(cur.lastrowid)
+                    stats["created"] += 1
+                total = calc_line_total(price, qty)
+                conn.execute(
+                    "INSERT INTO receive_items"
+                    " (invoice_id, product_id, qty, purchase_price, total)"
+                    " VALUES (?, ?, ?, ?, ?)",
+                    (int(invoice_id), pid, qty, price, total),
+                )
+                if price > 0:
+                    conn.execute(
+                        "UPDATE products SET wh_price = ? WHERE id = ?", (price, pid)
+                    )
+                stats["lines"] += 1
+            conn.commit()
+        return True, "", stats
+    except Exception as exc:
+        return False, str(exc), stats
 
 
 def receive_item_update(

@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block content %}
+<style>
+  .imp-table td, .imp-table th { vertical-align: middle; font-size: .9rem; }
+  .imp-table input.form-control-sm { padding: 2px 6px; }
+  .imp-row-new { background: #fff8e1; }
+  .imp-row-off { opacity: .45; }
+  .imp-badge { font-size: .72rem; }
+</style>
+<div class="bg-white p-3 rounded shadow-sm">
+  <div class="d-flex flex-wrap justify-content-between align-items-center mb-2">
+    <h4 class="mb-0">📥 {{ t.receive_import_preview_title }}</h4>
+    <a href="/receive" class="btn btn-outline-secondary btn-sm">← {{ t.receive_import_back }}</a>
+  </div>
+  <div class="text-muted small mb-3">
+    {{ t.lbl_invoice_no }} {{ open_inv.number }} · {{ open_inv.supplier or '—' }} ·
+    {{ t.lbl_brand }}: <strong>{{ brand }}</strong>{% if filename %} · {{ filename }}{% endif %}
+  </div>
+
+  <div class="d-flex flex-wrap gap-2 mb-3">
+    <span class="badge bg-secondary fs-6">{{ t.receive_import_sum_rows }}: {{ summary.rows }}</span>
+    <span class="badge bg-success fs-6">✅ {{ t.receive_import_sum_existing }}: {{ summary.existing }}</span>
+    <span class="badge bg-warning text-dark fs-6">🆕 {{ t.receive_import_sum_new }}: {{ summary.new }}</span>
+    <span class="badge bg-light text-dark border fs-6">{{ t.lbl_qty }}: <span id="sum-qty">{{ summary.qty | round(0) | int }}</span></span>
+    <span class="badge bg-light text-dark border fs-6">{{ t.lbl_total }}: $<span id="sum-total">{{ '%.2f' | format(summary.total) }}</span></span>
+  </div>
+
+  {% if summary.in_invoice %}
+  <div class="alert alert-warning py-2 small">⚠️ {{ t.receive_import_warn_in_invoice | replace('{n}', summary.in_invoice|string) }}</div>
+  {% endif %}
+
+  <div class="d-flex flex-wrap gap-2 mb-2">
+    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="impFilter('all')">{{ t.receive_import_filter_all }}</button>
+    <button type="button" class="btn btn-sm btn-outline-warning" onclick="impFilter('new')">🆕 {{ t.receive_import_filter_new }}</button>
+  </div>
+
+  <form method="post" action="/receive/import/apply" data-idempotent="1" id="imp-form">
+    <input type="hidden" name="nonce" value="{{ nonce() }}">
+    <input type="hidden" name="invoice_id" value="{{ open_inv.id }}">
+    <input type="hidden" name="brand" value="{{ brand }}">
+    <input type="hidden" name="count" value="{{ rows | length }}">
+
+    <div class="table-responsive">
+      <table class="table table-sm table-bordered imp-table">
+        <thead class="table-light">
+          <tr>
+            <th style="width:32px"><input type="checkbox" id="imp-all" checked onclick="impToggleAll(this)"></th>
+            <th style="width:40px">#</th>
+            <th>{{ t.lbl_model }}</th>
+            <th style="width:120px">{{ t.receive_import_col_status }}</th>
+            <th>{{ t.lbl_name }}</th>
+            <th style="width:90px">{{ t.lbl_qty }}</th>
+            <th style="width:120px">{{ t.receive_col_purchase_price }}</th>
+            <th style="width:100px">{{ t.lbl_total }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in rows %}
+          {% set i = loop.index0 %}
+          <tr class="imp-row {% if not r.exists %}imp-row-new{% endif %} {% if not r.checked %}imp-row-off{% endif %}"
+              data-kind="{{ 'existing' if r.exists else 'new' }}">
+            <td><input type="checkbox" class="imp-inc" name="inc_{{ i }}" value="1" {% if r.checked %}checked{% endif %} onchange="impRecalc()"></td>
+            <td class="text-muted small">{{ loop.index }}</td>
+            <td>
+              <strong>{{ r.db_model }}</strong>
+              {% if r.article|lower != r.db_model|lower %}<div class="text-muted small">{{ r.article }}</div>{% endif %}
+              <input type="hidden" name="model_{{ i }}" value="{{ r.db_model }}">
+            </td>
+            <td>
+              {% if r.exists %}
+                <span class="badge bg-success imp-badge">✅ {{ t.receive_import_st_existing }}</span>
+                {% if not r.has_barcode %}<div><span class="badge bg-light text-dark border imp-badge">{{ t.receive_import_st_no_barcode }}</span></div>{% endif %}
+                {% if r.archived %}<div><span class="badge bg-secondary imp-badge">{{ t.receive_import_st_archived }}</span></div>{% endif %}
+              {% else %}
+                <span class="badge bg-warning text-dark imp-badge">🆕 {{ t.receive_import_st_new }}</span>
+              {% endif %}
+              {% if r.in_invoice %}<div><span class="badge bg-danger imp-badge">{{ t.receive_import_st_in_invoice }}</span></div>{% endif %}
+              {% if r.duplicate %}<div><span class="badge bg-info text-dark imp-badge">{{ t.receive_import_st_duplicate }}</span></div>{% endif %}
+            </td>
+            <td>
+              {% if r.exists %}
+                {{ r.db_name }}
+                <input type="hidden" name="name_{{ i }}" value="{{ r.db_name }}">
+              {% else %}
+                <input type="text" class="form-control form-control-sm" name="name_{{ i }}" value="{{ r.name }}" required>
+                <div class="text-muted" style="font-size:.72rem">{{ r.description }}</div>
+              {% endif %}
+            </td>
+            <td><input type="number" step="any" min="0" class="form-control form-control-sm imp-qty" name="qty_{{ i }}" value="{{ r.qty | int if r.qty == r.qty|int else r.qty }}" oninput="impRecalc()"></td>
+            <td>
+              <input type="number" step="0.01" min="0" class="form-control form-control-sm imp-price" name="price_{{ i }}" value="{{ '%.2f' | format(r.price) }}" oninput="impRecalc()">
+              {% if r.exists and r.old_price is not none and (r.old_price - r.price)|abs >= 0.005 %}
+                <div class="small {% if r.price > r.old_price %}text-danger{% else %}text-success{% endif %}">{{ t.receive_import_was }} {{ '%.2f' | format(r.old_price) }}</div>
+              {% endif %}
+            </td>
+            <td class="text-end imp-line-total">{{ '%.2f' | format(r.qty * r.price) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+      <button type="submit" class="btn btn-success">✅ {{ t.receive_import_btn_apply }}</button>
+      <a href="/receive" class="btn btn-outline-secondary">{{ t.btn_cancel | default('Отмена') }}</a>
+      <span class="small text-muted">{{ t.receive_import_apply_hint }}</span>
+    </div>
+  </form>
+</div>
+
+<script>
+function impRecalc() {
+  var qty = 0, total = 0;
+  document.querySelectorAll('tr.imp-row').forEach(function (tr) {
+    var on = tr.querySelector('.imp-inc').checked;
+    tr.classList.toggle('imp-row-off', !on);
+    // unchecked rows must not block the submit with an empty required name
+    tr.querySelectorAll('input[type=text][name^="name_"]').forEach(function (inp) { inp.required = on; });
+    var q = parseFloat((tr.querySelector('.imp-qty').value || '0').replace(',', '.')) || 0;
+    var p = parseFloat((tr.querySelector('.imp-price').value || '0').replace(',', '.')) || 0;
+    tr.querySelector('.imp-line-total').textContent = (q * p).toFixed(2);
+    if (on) { qty += q; total += q * p; }
+  });
+  document.getElementById('sum-qty').textContent = Math.round(qty * 100) / 100;
+  document.getElementById('sum-total').textContent = total.toFixed(2);
+}
+function impToggleAll(cb) {
+  document.querySelectorAll('tr.imp-row').forEach(function (tr) {
+    if (tr.style.display !== 'none') tr.querySelector('.imp-inc').checked = cb.checked;
+  });
+  impRecalc();
+}
+function impFilter(kind) {
+  document.querySelectorAll('tr.imp-row').forEach(function (tr) {
+    tr.style.display = (kind === 'all' || tr.dataset.kind === kind) ? '' : 'none';
+  });
+}
+impRecalc();
+</script>
+{% endblock %}

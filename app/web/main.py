@@ -247,6 +247,10 @@ from app.db.sqlite import (
     get_product_by_barcode_for_scan,
     create_product_with_barcode,
     update_product_purchase_price,
+    find_product_by_brand_model,
+    attach_barcode_to_product,
+    receive_import_classify,
+    receive_import_apply,
     # Pocket Catalog tokens
     create_catalog_token,
     list_catalog_tokens,
@@ -1036,6 +1040,8 @@ def receive_get(request: Request, msg: str = ""):
             "inv_total": inv_total,
             "inv_qty": inv_qty,
             "suppliers": suppliers,
+            "import_brands": list_brands(),
+            "import_brand": _default_import_brand(list_brands()),
         },
     )
 
@@ -1115,6 +1121,129 @@ def receive_item_new_post(
     ok2, err2 = receive_item_add(int(invoice_id), int(product_id), float(qty), float(purchase_price))
     msg = "new_product_added" if ok2 else f"add_error:{err2}"
     return RedirectResponse(url=f"/receive?msg={msg}", status_code=303)
+
+
+# ── Receive: import lines from the owner's catalog XLSX ───────────────────────
+# Step 1 (preview): parse + classify, nothing is written.
+# Step 2 (apply):   create missing products (no barcode) and add the lines to
+#                   the open receive invoice. Barcodes are attached later from
+#                   Pocket Catalog by typing the model of an unknown barcode.
+
+def _default_import_brand(brands: list[str]) -> str:
+    for b in brands:
+        if b.strip().lower() == "sonifer":
+            return b
+    return brands[0] if brands else ""
+
+
+def _import_err(request: Request, code: str) -> RedirectResponse:
+    t = get_translations(_get_ui_lang(request))
+    head = code.split(":", 1)[0].strip()
+    detail = t.get(f"receive_import_err_{head}", code)
+    msg = t.get("receive_import_error", "XLSX import error: {e}").format(e=detail)
+    return RedirectResponse(url=f"/receive?msg={quote(msg, safe='')}", status_code=303)
+
+
+@app.post("/receive/import/preview", response_class=HTMLResponse)
+async def receive_import_preview(
+    request: Request,
+    invoice_id: int = Form(...),
+    brand: str = Form(""),
+    xlsx_file: UploadFile = File(...),
+):
+    from app.services.receive_import import parse_receive_xlsx
+
+    open_inv = receive_invoice_get_open()
+    if not open_inv or int(open_inv["id"]) != int(invoice_id):
+        return _import_err(request, "no_open_invoice")
+    brands = list_brands()
+    brand = brand.strip() or _default_import_brand(brands)
+    if not brand:
+        return _import_err(request, "brand_required")
+    data = await xlsx_file.read()
+    if not data:
+        return _import_err(request, "empty_file")
+    parsed = parse_receive_xlsx(data, brand, list_brand_model_prefixes(brand))
+    if parsed["error"]:
+        return _import_err(request, parsed["error"])
+    rows = parsed["rows"]
+    info = receive_import_classify(int(invoice_id), brand, [r["model"] for r in rows])
+    seen: dict[str, int] = {}
+    for r in rows:
+        key = r["model"].lower()
+        seen[key] = seen.get(key, 0) + 1
+    for r in rows:
+        key = r["model"].lower()
+        i = info.get(key, {})
+        r["exists"] = bool(i.get("id"))
+        r["db_model"] = i.get("model") or r["model"]
+        r["db_name"] = i.get("name") or ""
+        r["old_price"] = i.get("wh_price")
+        r["has_barcode"] = bool(i.get("has_barcode"))
+        r["archived"] = bool(i.get("archived"))
+        r["in_invoice"] = bool(i.get("in_invoice"))
+        r["duplicate"] = seen.get(key, 0) > 1
+        # Lines already in this invoice are unchecked by default — protects
+        # against importing the same file twice.
+        r["checked"] = not r["in_invoice"]
+    summary = {
+        "rows": len(rows),
+        "new": sum(1 for r in rows if not r["exists"]),
+        "existing": sum(1 for r in rows if r["exists"]),
+        "qty": sum(r["qty"] for r in rows),
+        "total": round(sum(r["qty"] * r["price"] for r in rows), 2),
+        "in_invoice": sum(1 for r in rows if r["in_invoice"]),
+    }
+    return _render(
+        request,
+        "receive_import_preview.html",
+        {
+            "open_inv": open_inv,
+            "brand": brand,
+            "rows": rows,
+            "summary": summary,
+            "filename": xlsx_file.filename or "",
+        },
+    )
+
+
+@app.post("/receive/import/apply")
+async def receive_import_apply_post(request: Request):
+    # ~5 fields per line; a 200+ line catalog exceeds Starlette's default
+    # max_fields=1000, so raise the cap explicitly.
+    form = await request.form(max_fields=10000)
+    try:
+        invoice_id = int(form.get("invoice_id") or 0)
+        count = int(form.get("count") or 0)
+    except (TypeError, ValueError):
+        return _import_err(request, "bad_form")
+    nonce = str(form.get("nonce") or "")
+    if not _idemp_check(nonce):
+        return RedirectResponse(url="/receive", status_code=303)
+    brand = str(form.get("brand") or "").strip()
+    rows: list[dict[str, Any]] = []
+    for i in range(count):
+        if not form.get(f"inc_{i}"):
+            continue
+        try:
+            qty = float(str(form.get(f"qty_{i}") or "0").replace(",", "."))
+            price = float(str(form.get(f"price_{i}") or "0").replace(",", "."))
+        except ValueError:
+            continue
+        rows.append({
+            "model": str(form.get(f"model_{i}") or "").strip(),
+            "name": str(form.get(f"name_{i}") or "").strip(),
+            "qty": qty,
+            "price": price,
+        })
+    if not rows:
+        return _import_err(request, "nothing_selected")
+    ok, err, stats = receive_import_apply(invoice_id, brand, rows)
+    if not ok:
+        return _import_err(request, err)
+    t = get_translations(_get_ui_lang(request))
+    msg = t.get("receive_import_done", "Imported: {lines} lines ({created} new, {existing} existing)").format(**stats)
+    return RedirectResponse(url=f"/receive?msg={quote(msg, safe='')}", status_code=303)
 
 
 @app.post("/receive/item/update")
@@ -4428,10 +4557,56 @@ async def api_catalog_create(request: Request):
     except (ValueError, TypeError):
         return JSONResponse({"ok": False, "error": "invalid_price"}, status_code=400)
 
+    # Model already exists (typically created by the XLSX receive import
+    # without a barcode) — tell the client so it can offer "attach barcode"
+    # instead of failing on the UNIQUE(brand, model) constraint.
+    same_model = find_product_by_brand_model(brand, model)
+    if same_model:
+        return JSONResponse(
+            {"ok": False, "error": "model_exists", "product": same_model},
+            status_code=409,
+        )
+
     ok, err, product_id = create_product_with_barcode(brand, model, name, price, barcode)
     if not ok:
         return JSONResponse({"ok": False, "error": err}, status_code=400)
     product = get_product_by_barcode_for_scan(barcode)
+    return JSONResponse({"ok": True, "product": product})
+
+
+@app.get("/api/catalog/model")
+def api_catalog_model(request: Request, brand: str = "", model: str = ""):
+    """Exact (case-insensitive) brand+model lookup for the new-barcode form."""
+    row = _require_catalog_token(request)
+    if row is None or row == "not_paired":
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+    product = find_product_by_brand_model(brand, model)
+    if not product:
+        return JSONResponse({"error": "not_found"}, status_code=404)
+    return JSONResponse({"product": product})
+
+
+@app.post("/api/catalog/attach")
+async def api_catalog_attach(request: Request):
+    """Attach a scanned barcode to an existing product. Name/price untouched."""
+    row = _require_catalog_token(request)
+    if row is None or row == "not_paired":
+        return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+    try:
+        body = await request.json()
+    except Exception as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+    barcode = str(body.get("barcode", "")).strip()
+    try:
+        product_id = int(body.get("product_id") or 0)
+    except (TypeError, ValueError):
+        product_id = 0
+    if not product_id:
+        return JSONResponse({"ok": False, "error": "product_not_found"}, status_code=400)
+    replace = bool(body.get("replace"))
+    ok, err, product = attach_barcode_to_product(product_id, barcode, replace=replace)
+    if not ok:
+        return JSONResponse({"ok": False, "error": err, "detail": product}, status_code=400)
     return JSONResponse({"ok": True, "product": product})
 
 
