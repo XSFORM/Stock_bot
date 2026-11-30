@@ -111,6 +111,14 @@
           </tr>
           {% endfor %}
         </tbody>
+        <tfoot>
+          <tr class="table-light fw-bold">
+            <td colspan="5" class="text-end">{{ t.lbl_total }} ({{ t.receive_import_total_checked }}):</td>
+            <td id="foot-qty">0</td>
+            <td></td>
+            <td class="text-end fs-6">$<span id="foot-total">0.00</span></td>
+          </tr>
+        </tfoot>
       </table>
     </div>
 
@@ -137,6 +145,8 @@ function impRecalc() {
   });
   document.getElementById('sum-qty').textContent = Math.round(qty * 100) / 100;
   document.getElementById('sum-total').textContent = total.toFixed(2);
+  document.getElementById('foot-qty').textContent = Math.round(qty * 100) / 100;
+  document.getElementById('foot-total').textContent = total.toFixed(2);
 }
 // Picking "= this is sf-8192" turns the row into an existing-product line:
 // check it and hide the new-name input (the base name is kept).
