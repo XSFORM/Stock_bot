@@ -179,9 +179,11 @@
     <li>✅ <strong>Есть в базе</strong> — название берётся из базы, обновляются только количество и цена закупки.</li>
     <li>🆕 <strong>Новый</strong> — модель записывается как <code>sf-1034S</code> (префикс строчными, буквы заглавными), название берётся из описания без бренда и артикула: «Sonifer AIR FRYER SF-1034S» → «Air Fryer». Название можно поправить прямо в предпросмотре.</li>
     <li>Буква в артикуле — это другой товар: <code>sf-9016</code> и <code>sf-9016B</code> никогда не склеиваются.</li>
+    <li>Если модели нет в базе, но есть почти такая же (отличается буквой в конце, например в файле <code>sf-8192S</code>, а в базе <code>sf-8192</code>), в строке появится выбор: «🆕 создать новый» или «= это sf-8192». Сама система не склеивает — решаешь ты. Если буква должна быть всегда, проще переименовать товар в базе.</li>
     <li>💲 <strong>Количество 0</strong> — только поднять приходную цену старого товара (подорожала логистика): приходная цена обновится, склад +0, строка в накладную прихода не попадает. Прошлые продажи не меняются — себестоимость в них зафиксирована на момент продажи.</li>
     <li>Позиции, которые уже есть в этом приходе, приходят без галочки — файл не загрузится дважды.</li>
     <li>Заказ поставщика с ценами в юанях не принимается — только ваш экспорт с ценами в $.</li>
+    <li>Внизу предпросмотра — <strong>«Итого (отмеченные строки)»</strong>: штуки и сумма прихода в $ (строки «только цена» дают 0). Удобно сверить с суммой перевода поставщику.</li>
   </ul>
   <p>Новые товары создаются <strong>без штрихкода</strong>. Склад меняется только после «Завершить». Штрихкоды привязываются потом в Pocket Catalog (раздел 19).</p>
 
@@ -296,11 +298,20 @@
     </li>
     <li>Live-калькулятор справа сразу показывает твою долю и долю партнёра</li>
     <li>В конце недели жмёшь <strong>«Закрыть неделю»</strong> — создаётся одна сводная накладная на NAGT SATYSH со всеми строками, автоматическая оплата на всю сумму (баланс клиента 0), а в PDF/XLSX появляется блок:
-      <code>Приход · Прибыль · Доля партнёра · Моя доля</code>.
-      Этот PDF можешь прямо отправлять партнёру.
+      <code>Приход · Продано · Прибыль магазина · Партнёру с магазина · Партнёру с опт-клиентов · Доля партнёра всего · Корректировка · К выдаче</code>.
+      Этот PDF / XLSX / JPEG можешь прямо отправлять партнёру.
     </li>
   </ol>
   <p><strong>Обнал картой (/retail/cards):</strong> отдельный простой журнал для памяти — операции обналивания карточных платежей через твой счёт. В прибыль и в накладные НЕ входит.</p>
+  <p><strong>🤝 Опт-клиенты (внешняя прибыль):</strong> на странице закрытой розничной накладной есть блок «Опт-клиенты». Вписываешь имя и <em>долю партнёра</em> — то же число, что в тетради (уже половина полной прибыли). Склад не трогается, сумма идёт в строку «Партнёру с опт-клиентов».</p>
+  <p><strong>💵 Фактически отдано партнёру:</strong> на закрытой накладной вписываешь, сколько реально отдал. Система покажет «По расчёту / Отдано фактически / разница», и эта разница <strong>автоматически</strong> попадёт в «Корректировку (остаток от #…)» следующей недели.</p>
+  <p><strong>⚠️ Важный порядок:</strong></p>
+  <ol>
+    <li>Закрыл неделю → получил накладную.</li>
+    <li><strong>Сразу</strong> заполнил «Фактически отдано» — даже если отдал <strong>0</strong> (например, партнёр сам остался должен).</li>
+    <li>Только потом открываешь новую неделю.</li>
+  </ol>
+  <p>Корректировка фиксируется <strong>в момент открытия</strong> новой недели. Пустое поле «Фактически отдано» = остаток не переносится. Если поправил старую закрытую накладную (строки, опт-клиентов, факт) уже после открытия новой недели — новая неделя сама не пересчитается, сверь корректировку глазами.</p>
   <p><strong>Разделение отчётов:</strong> в <code>/reports/profit</code> появится фильтр <em>Общий / 🤝 Опт / 🏪 Розница</em> — можно смотреть прибыль магазина отдельно от оптовых продаж.</p>
 
   {# 8. Return #}
@@ -750,6 +761,7 @@
   </ul>
   <p><strong>Безопасность:</strong> любой, у кого есть ссылка, может просматривать прайс — не передавайте
   токен посторонним. Отозвать или удалить токен можно в Admin → Токены Price.</p>
+  <p><strong>🔄 Перевыпустить:</strong> если домен или IP заблокировали и ты переехал на новый сервер — нажми «Перевыпустить» у токена. Метка, режим и галочки сохранятся, сгенерируется новый секрет и новая ссылка/QR, привязка к устройству сбросится. Старая ссылка перестаёт работать — отправь клиенту новую.</p>
 
   {# 16. Pocket Catalog #}
   <h4 id="ru-pocket-catalog" class="mt-4">19. Pocket Catalog — мобильный каталог</h4>
@@ -1167,6 +1179,8 @@
     <li>✅ <strong>Bazada bar</strong> — ady bazadan alynýar, diňe sany we bahasy täzelenýär.</li>
     <li>🆕 <strong>Täze</strong> — model <code>sf-1034S</code> görnüşinde ýazylýar, ady brendsiz we artikulsyz alynýar: «Sonifer AIR FRYER SF-1034S» → «Air Fryer». Ady öňünden görmekde düzedip bolýar.</li>
     <li>Artikuldaky harp — başga haryt: <code>sf-9016</code> we <code>sf-9016B</code> hiç haçan birleşmeýär.</li>
+    <li>Model bazada ýok, ýöne diňe soňky harpy bilen tapawutlanýan meňzeşi bar bolsa (<code>sf-8192S</code> ↔ <code>sf-8192</code>), setirde saýlaw çykýar: «🆕 täze döret» ýa-da «= bu sf-8192». Ulgam özi birleşdirmeýär.</li>
+    <li>Aşakda <strong>«Jemi (belgilenen setirler)»</strong> — sany we $ jemi; üpjün edijä geçirilen pul bilen deňeşdirmek üçin.</li>
     <li>💲 <strong>Sany 0</strong> — köne harydyň diňe gelýän bahasyny ýokarlandyr: baha täzelenýär, ammar +0, faktura setir goşulmaýar. Öňki satuwlar üýtgemeýär.</li>
     <li>Bu kabulda eýýäm bar pozisiýalar belgisiz gelýär — faýl iki gezek girmez.</li>
   </ul>
@@ -1258,7 +1272,10 @@
     <li>🤝 <strong>Opt (USD)</strong> — USD baha ýaz.</li>
     <li>🎁 <strong>Satyn alyş bahasyndan</strong> — peýdasyz (öýe / sowgat), ammar barybir azalýar.</li>
   </ul>
-  <p><strong>Hepdäni ýapmak</strong> → bir jemleýji hasap-faktura NAGT SATYSH-e döredilýär, PDF-de «Peýda / Hyzmatdaşa / Meniňki» bölegi görünýär.</p>
+  <p><strong>Hepdäni ýapmak</strong> → bir jemleýji hasap-faktura NAGT SATYSH-e döredilýär, PDF/XLSX/JPEG-de peýda bölegi görünýär: dükanyň peýdasy, hyzmatdaşa dükandan, hyzmatdaşa opt müşderilerden, jemi, düzediş, töleg.</p>
+  <p><strong>🤝 Opt müşderiler:</strong> ýapylan faktura sahypasynda ady we <em>hyzmatdaşyň paýyny</em> (depderdäki san) ýazyň — ammar üýtgemeýär.</p>
+  <p><strong>💵 Hakyky berlen:</strong> ýapylan fakturada näçe berendigiňizi ýazyň. Tapawut indiki hepdäniň «Düzediş»-ine <strong>awtomatik</strong> geçýär.</p>
+  <p><strong>⚠️ Tertip:</strong> hepdäni ýap → <strong>şol bada</strong> «Hakyky berlen» ýaz (hatda <strong>0</strong> bolsa-da) → soňra täze hepdäni aç. Düzediş täze hepde açylan pursatynda bellenýär; boş meýdan = galyndy geçmeýär.</p>
   <p><code>/reports/profit</code>-de <em>Umumy / Opt / Bölek satuw</em> süzgüji peýda bolýar.</p>
 
   {# 8. Return #}
@@ -1610,6 +1627,7 @@
   </ul>
   <p><strong>Howpsuzlyk:</strong> salgysy bolan islendik adam bahalary görmäge mümkin — tokeni daşary adamlara bermäň.
   Admin → Price Tokenleri bölümünde tokeni ýatyryp ýa-da pozup bolýar.</p>
+  <p><strong>🔄 Täzeden ber:</strong> domen ýa-da IP petiklense — tokeniň «Täzeden ber» düwmesine basyň. Bellik we sazlamalar galýar, täze salgy/QR dörediler, enjam baglanyşygy sypdyrylar. Köne salgy işlemeýär.</p>
 
   {# 16. Pocket Catalog #}
   <h4 id="tm-pocket-catalog" class="mt-4">19. Pocket Catalog — mobil katalog</h4>
@@ -1975,6 +1993,8 @@
     <li>✅ <strong>In database</strong> — the name stays as in the database; only quantity and purchase price are updated.</li>
     <li>🆕 <strong>New</strong> — the model is stored as <code>sf-1034S</code> (prefix lowercase, letters uppercase); the name is the description without brand and article: «Sonifer AIR FRYER SF-1034S» → «Air Fryer». You can edit it in the preview.</li>
     <li>A letter in the article is a different product: <code>sf-9016</code> and <code>sf-9016B</code> are never merged.</li>
+    <li>If a model is not in the database but a near match exists (differs only by the trailing letter, e.g. <code>sf-8192S</code> in the file, <code>sf-8192</code> in the database), the row offers «🆕 create new» or «= this is sf-8192». Nothing is merged automatically.</li>
+    <li>The preview footer shows <strong>«Total (checked lines)»</strong> — pieces and USD amount, handy to compare with what you paid the supplier.</li>
     <li>💲 <strong>Quantity 0</strong> — only raise the purchase price of an old item (logistics got pricier): price is updated, stock +0, no line in the receive invoice. Past sales are not affected — their cost is frozen at sale time.</li>
     <li>Lines already present in this receive come unchecked, so the same file is not imported twice.</li>
     <li>A supplier order priced in yuan is rejected — only your USD export is accepted.</li>
@@ -2074,7 +2094,10 @@
     <li>🤝 <strong>Wholesale (USD)</strong> — enter USD price; profit = price − cost.</li>
     <li>🎁 <strong>At cost</strong> — zero profit (home/gift/boss); stock is still decremented.</li>
   </ul>
-  <p>At end of week click <strong>Close week</strong> — one aggregate invoice is written to the summary client, auto-paid in full. The PDF/XLSX includes a <em>Cost · Profit · Partner share · My share</em> block for sending to the partner.</p>
+  <p>At end of week click <strong>Close week</strong> — one aggregate invoice is written to the summary client, auto-paid in full. The PDF/XLSX/JPEG includes a profit block (shop profit, partner share from shop, partner share from wholesale clients, total, adjustment, to pay) for sending to the partner.</p>
+  <p><strong>🤝 Wholesale clients (external profit):</strong> on a closed retail invoice enter the client name and the <em>partner's share</em> (the number from your notebook). Stock is not touched.</p>
+  <p><strong>💵 Actually paid to partner:</strong> on the closed invoice enter what you really paid. The difference is carried <strong>automatically</strong> into next week's «Adjustment (balance from #…)».</p>
+  <p><strong>⚠️ Order matters:</strong> close the week → <strong>immediately</strong> fill «Actually paid» (even <strong>0</strong>) → then open the new week. The adjustment is captured when the new week is opened; an empty field means nothing is carried over.</p>
   <p><strong>Card cashouts</strong> at <code>/retail/cards</code> — simple memory log, not counted in profit.</p>
   <p><strong>Reports split:</strong> <code>/reports/profit</code> gets a <em>All / Wholesale / Retail</em> filter.</p>
 
@@ -2442,6 +2465,7 @@
   </ul>
   <p><strong>Security:</strong> anyone with the link can view the price list — do not share the token with
   unauthorised people. Tokens can be revoked or deleted in Admin → Price Tokens.</p>
+  <p><strong>🔄 Rotate:</strong> if your domain or IP gets blocked and you move to a new server, press «Rotate» on a token. Label, mode and flags stay; a new secret, link and QR are generated and the device binding is reset. The old link stops working — send the client the new one.</p>
 
   {# 16. Pocket Catalog #}
   <h4 id="en-pocket-catalog" class="mt-4">19. Pocket Catalog — mobile catalogue</h4>
