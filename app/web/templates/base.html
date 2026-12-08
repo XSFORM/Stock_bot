@@ -127,7 +127,7 @@
 
         <!-- Language selector -->
         <form method="post" action="/set-lang" class="d-flex me-2 align-items-center">
-          <input type="hidden" name="next" value="{{ request.url.path }}">
+          <input type="hidden" name="next" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}">
           <select name="lang" class="form-select form-select-sm" style="width:auto"
                   onchange="this.form.submit()" title="{{ t.lang_toggle_label if t is defined else 'Language' }}">
             <option value="en" {% if ui_lang == 'en' %}selected{% endif %}>EN</option>
@@ -137,7 +137,7 @@
         </form>
         <!-- Theme toggle -->
         <form method="post" action="/set-theme" class="d-flex me-2 align-items-center">
-          <input type="hidden" name="next" value="{{ request.url.path }}">
+          <input type="hidden" name="next" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}">
           <select name="theme" class="form-select form-select-sm" style="width:auto"
                   onchange="this.form.submit()" title="{{ t.theme_toggle_label if t is defined else 'Theme' }}">
             <option value="light"  {% if ui_theme == 'light'  %}selected{% endif %}>☀️</option>

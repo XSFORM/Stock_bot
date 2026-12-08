@@ -3844,11 +3844,19 @@ def logout(request: Request):
 # UI preference cookie setters
 # ──────────────────────────────────────────────────────────────────────────────
 
+def _safe_next(next_url: str) -> str:
+    """Local redirect target only (keeps ?query); blocks //evil.com and http://."""
+    n = (next_url or "").strip()
+    if not n.startswith("/") or n.startswith("//") or "\\" in n:
+        return "/"
+    return n
+
+
 @app.post("/set-lang")
 def set_lang(lang: str = Form(...), next: str = Form("/")):
     if lang not in SUPPORTED_LANGS:
         lang = "en"
-    redir = RedirectResponse(url=next or "/", status_code=303)
+    redir = RedirectResponse(url=_safe_next(next), status_code=303)
     redir.set_cookie("ui_lang", lang, max_age=365 * 86400, samesite="lax")
     return redir
 
@@ -3857,7 +3865,7 @@ def set_lang(lang: str = Form(...), next: str = Form("/")):
 def set_theme(theme: str = Form(...), next: str = Form("/")):
     if theme not in ("light", "dark", "system"):
         theme = "system"
-    redir = RedirectResponse(url=next or "/", status_code=303)
+    redir = RedirectResponse(url=_safe_next(next), status_code=303)
     redir.set_cookie("ui_theme", theme, max_age=365 * 86400, samesite="lax")
     return redir
 
