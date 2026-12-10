@@ -187,9 +187,20 @@ function updateTotal() {
   document.getElementById('grandTotal').textContent = (Math.round(grand * 100) / 100).toFixed(2);
 }
 
+// No price could be suggested (no purchase price and never sold to this
+// client, or the network dropped): make it obvious instead of a silent 0.00.
+function markNoPrice(inp) {
+  inp.value = '';
+  inp.classList.add('is-invalid');
+  inp.placeholder = '?';
+  inp.focus();
+  updateTotal();
+}
+
 function attachRowListeners(row) {
   row.querySelector('.qty-field').addEventListener('input', updateTotal);
   row.querySelector('.price-field').addEventListener('input', updateTotal);
+  row.querySelector('.price-field').addEventListener('input', function () { this.classList.remove('is-invalid'); });
 
   // Product search
   const searchInput = row.querySelector('.product-search');
@@ -226,6 +237,7 @@ function attachRowListeners(row) {
               const wh = parseFloat(p.wh_price);
               if (!isNaN(wh) && wh > 0) {
                 priceInp.value = (Math.round(wh * (1 + DEFAULT_MARKUP / 100) * 10000) / 10000).toFixed(2);  // identical rounding to /sale
+                priceInp.classList.remove('is-invalid');
                 updateTotal();
               } else {
                 // no purchase price → last price for THIS invoice's client only
@@ -236,9 +248,12 @@ function attachRowListeners(row) {
                   .then(d => {
                     if (d.last_sale_price != null) {
                       priceInp.value = Number(d.last_sale_price).toFixed(2);
+                      priceInp.classList.remove('is-invalid');
                       updateTotal();
+                    } else {
+                      markNoPrice(priceInp);
                     }
-                  }).catch(() => {});
+                  }).catch(() => markNoPrice(priceInp));
               }
             });
             resultsDiv.appendChild(a);
