@@ -114,6 +114,7 @@
 </div>
 
 <script>
+const DEFAULT_MARKUP = {{ (default_markup or 0) | tojson }};
 // Row template for adding new stock items
 function addRow() {
   const tbody = document.getElementById('itemsBody');
@@ -217,15 +218,28 @@ function attachRowListeners(row) {
               const pid = p.product_id ?? p.id;
               pidField.value = pid;
               resultsDiv.style.display = 'none';
-              // Suggest last sale price
-              fetch(`/api/last-sale-price?product_id=${pid}`)
-                .then(r => r.json())
-                .then(d => {
-                  if (d.last_sale_price != null) {
-                    row.querySelector('.price-field').value = d.last_sale_price;
-                    updateTotal();
-                  }
-                }).catch(() => {});
+              // Suggest the price exactly like /sale does: purchase price
+              // + default wholesale markup. The old "last sale price of any
+              // client" picked up retail-week prices (TMT/rate, e.g. 7.6923)
+              // and other clients' prices.
+              const priceInp = row.querySelector('.price-field');
+              const wh = parseFloat(p.wh_price);
+              if (!isNaN(wh) && wh > 0) {
+                priceInp.value = (Math.round(wh * (1 + DEFAULT_MARKUP / 100) * 10000) / 10000).toFixed(2);  // identical rounding to /sale
+                updateTotal();
+              } else {
+                // no purchase price → last price for THIS invoice's client only
+                const clientSel = document.querySelector('select[name="client_id"]');
+                const cid = clientSel ? clientSel.value : '';
+                fetch(`/api/last-sale-price?product_id=${pid}` + (cid ? `&client_id=${cid}` : ''))
+                  .then(r => r.json())
+                  .then(d => {
+                    if (d.last_sale_price != null) {
+                      priceInp.value = Number(d.last_sale_price).toFixed(2);
+                      updateTotal();
+                    }
+                  }).catch(() => {});
+              }
             });
             resultsDiv.appendChild(a);
           });

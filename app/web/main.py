@@ -2596,6 +2596,8 @@ def invoice_sale_edit_get(request: Request, number: int, msg: str = ""):
             "items": items,
             "clients": clients,
             "message": msg,
+            # same default price rule as /sale: wh_price × (1 + markup%)
+            "default_markup": get_sale_default_markup(),
         },
     )
 
