@@ -423,6 +423,12 @@
         e.preventDefault(); first.click();
       }
     });
+    // autofocus-search: the page opens (and reloads after every «Добавить»)
+    // with the cursor already in product search — type the model straight away.
+    if (searchInput && (!document.activeElement || document.activeElement === document.body)) {
+      try { searchInput.focus({ preventScroll: true }); } catch (e) { searchInput.focus(); }
+    }
+
     // Tab past the last suggestion → hide the list
     suggestions.addEventListener('focusout', function (e) {
       if (!suggestions.contains(e.relatedTarget) && e.relatedTarget !== searchInput) hideSuggestions();
