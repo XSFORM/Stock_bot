@@ -8,7 +8,9 @@
   .erp-value { font-size: 1rem; font-weight: 600; color: #212529; }
   #product-suggestions { position: absolute; z-index: 1000; background: #fff; border: 1px solid #dee2e6; border-radius: 4px; width: 100%; max-height: 260px; overflow-y: auto; display: none; }
   #product-suggestions .suggestion-item { padding: 6px 12px; cursor: pointer; font-size: 0.9rem; }
-  #product-suggestions .suggestion-item:hover { background: #e9ecef; }
+  #product-suggestions .suggestion-item:hover,
+  #product-suggestions .suggestion-item:focus { background: #e9ecef; outline: 2px solid #0d6efd; outline-offset: -2px; }
+  #product-suggestions button.suggestion-item { display: block; width: 100%; text-align: left; border: 0; background: transparent; color: inherit; }
   .search-wrap { position: relative; }
   .items-table th { white-space: nowrap; }
   .total-row td { font-weight: 700; background: #f8f9fa; }
@@ -411,6 +413,19 @@
 
     searchInput.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') hideSuggestions();
+      const first = suggestions.querySelector('.suggestion-item');
+      if (e.key === 'ArrowDown' && first && suggestions.style.display !== 'none') {
+        e.preventDefault(); first.focus();
+      }
+      // Enter in the search box with a list open = pick the first match
+      // (instead of submitting the form without a product)
+      if (e.key === 'Enter' && first && suggestions.style.display !== 'none' && !selectedProduct) {
+        e.preventDefault(); first.click();
+      }
+    });
+    // Tab past the last suggestion → hide the list
+    suggestions.addEventListener('focusout', function (e) {
+      if (!suggestions.contains(e.relatedTarget) && e.relatedTarget !== searchInput) hideSuggestions();
     });
 
     document.addEventListener('click', function (e) {
@@ -428,12 +443,17 @@
     function renderSuggestions(items) {
       suggestions.innerHTML = '';
       if (!items.length) { hideSuggestions(); return; }
+      // Focusable buttons right after the search input in the DOM: Tab from
+      // the search lands on the first suggestion, Enter picks it, then focus
+      // jumps to Qty — keyboard-only flow, same as Retail.
       items.forEach(item => {
-        const div = document.createElement('div');
-        div.className = 'suggestion-item';
-        div.textContent = item.brand + ' ' + item.model + ' - ' + item.name + ' (' + item.qty + ' available)';
-        div.addEventListener('click', () => selectProduct(item));
-        suggestions.appendChild(div);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'suggestion-item';
+        btn.textContent = item.brand + ' ' + item.model + ' - ' + item.name + ' (' + item.qty + ' available)';
+        btn.addEventListener('click', () => selectProduct(item));
+        btn.addEventListener('keydown', sugKeyNav);
+        suggestions.appendChild(btn);
       });
       suggestions.style.display = 'block';
     }
@@ -448,6 +468,16 @@
       const mode = getSelectedRadio();
       autoFillPrice(mode);
       hideSuggestions();
+      qtyInput.focus();
+    }
+
+    // ↑/↓ move between suggestions, Esc returns to the search box
+    function sugKeyNav(e) {
+      const list = Array.from(suggestions.querySelectorAll('.suggestion-item'));
+      const i = list.indexOf(e.currentTarget);
+      if (e.key === 'ArrowDown') { e.preventDefault(); (list[i + 1] || list[i]).focus(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); (i > 0 ? list[i - 1] : searchInput).focus(); }
+      else if (e.key === 'Escape') { hideSuggestions(); searchInput.focus(); }
     }
 
     function hideSuggestions() {
