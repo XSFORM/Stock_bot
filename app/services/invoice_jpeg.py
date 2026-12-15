@@ -11,6 +11,7 @@ signature (seller line) when available, and renders the full retail
 """
 
 from __future__ import annotations
+from app.utils.names import invoice_name
 
 import os
 import tempfile
@@ -329,7 +330,7 @@ def _render_invoice_jpeg(
             name_val = str(it.get("free_name") or "")
         else:
             model_val = f"{it.get('brand','')} {it.get('model','')}".strip()
-            name_val = str(it.get("name", "") or "")
+            name_val = invoice_name(str(it.get("name", "") or ""))
         cells = [
             (str(idx), "center"),
             (model_val, "left"),

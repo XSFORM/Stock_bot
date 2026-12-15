@@ -287,6 +287,9 @@ templates = Jinja2Templates(
 # gets a per-render idempotency key. See app/utils/idempotency.py.
 from app.utils.idempotency import make_nonce as _make_nonce, check_and_consume as _idemp_check
 templates.env.globals["nonce"] = _make_nonce
+from app.utils.names import invoice_name as _invoice_name
+# client-facing documents show only the Russian part of "Русский (English)"
+templates.env.filters["invoice_name"] = _invoice_name
 
 if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")

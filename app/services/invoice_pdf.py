@@ -27,6 +27,7 @@ from reportlab.platypus import (
     SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer,
 )
 
+from app.utils.names import invoice_name
 from app.utils.money import calc_document_total, calc_line_total, round_money
 
 
@@ -296,7 +297,7 @@ def generate_invoice_pdf(invoice: dict[str, Any],
             barcode_val = str(item.get("free_barcode") or "")
         else:
             model_val   = f"{item.get('brand','')} {item.get('model','')}".strip()
-            name_val    = str(item.get("name", "") or "")
+            name_val    = invoice_name(str(item.get("name", "") or ""))
             barcode_val = str(item.get("barcode") or "")
         qty = float(item.get("qty", 0) or 0)
         unit_price = float(item.get("unit_price", 0) or 0)

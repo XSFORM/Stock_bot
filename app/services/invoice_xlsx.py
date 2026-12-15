@@ -7,6 +7,7 @@ from typing import Any
 import openpyxl
 from openpyxl.drawing.image import Image as XLImage
 from openpyxl.styles import Alignment, Font, PatternFill, Side, Border
+from app.utils.names import invoice_name
 from app.utils.money import calc_document_total, calc_line_total, round_money
 
 
@@ -116,7 +117,7 @@ def _make_workbook(invoice: dict[str, Any], items: list[dict[str, Any]],
             barcode_val = (item.get("free_barcode") or "").strip()
         else:
             model_val   = f"{item['brand']} {item['model']}"
-            name_val    = item["name"]
+            name_val    = invoice_name(item["name"])
             barcode_val = item.get("barcode") or ""
         values = [
             row_num,

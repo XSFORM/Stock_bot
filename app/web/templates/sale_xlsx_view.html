@@ -45,7 +45,7 @@
             {{ item.brand }} {{ item.model }}
           {% endif %}
         </td>
-        <td>{% if item.free_line %}{{ item.free_name or '' }}{% else %}{{ item.name }}{% endif %}</td>
+        <td>{% if item.free_line %}{{ item.free_name or '' }}{% else %}{{ item.name | invoice_name }}{% endif %}</td>
         <td>{% if item.free_line %}{{ item.free_barcode or '' }}{% else %}{{ item.barcode or '' }}{% endif %}</td>
         <td class="text-center">{{ item.qty | int }}</td>
         <td class="text-end">{{ "%.2f"|format(item.unit_price) }}</td>

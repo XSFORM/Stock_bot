@@ -37,7 +37,7 @@
       <tr>
         <td class="text-center">{{ loop.index }}</td>
         <td>{{ item.brand }} {{ item.model }}</td>
-        <td>{{ item.name }}</td>
+        <td>{{ item.name | invoice_name }}</td>
         <td>{{ item.barcode or '' }}</td>
         <td class="text-center">{{ item.qty | int }}</td>
         <td class="text-end">{{ "%.2f"|format(item.unit_price) }}</td>
