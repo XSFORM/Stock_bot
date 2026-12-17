@@ -291,8 +291,27 @@ from app.utils.names import invoice_name as _invoice_name
 # client-facing documents show only the Russian part of "Русский (English)"
 templates.env.filters["invoice_name"] = _invoice_name
 
+# ── Slow-internet tuning ────────────────────────────────────────────────────
+# 1) gzip every text response (HTML pages, JSON, CSS/JS) — HTML shrinks 5–8×,
+#    which matters a lot on the bazaar's 0.1–0.2 MB/s link.
+# 2) static files get a browser cache lifetime, so bootstrap/background/icons
+#    are not re-checked with the server on every page. Files that change are
+#    versioned in the URL (bg.jpg?v=…), the vendor libs never change.
+from starlette.middleware.gzip import GZipMiddleware
+app.add_middleware(GZipMiddleware, minimum_size=1024)
+
+
+class _CachedStatic(StaticFiles):
+    async def get_response(self, path, scope):
+        resp = await super().get_response(path, scope)
+        if resp.status_code in (200, 304):
+            max_age = 2592000 if path.startswith("vendor/") else 604800  # 30 d / 7 d
+            resp.headers["Cache-Control"] = f"public, max-age={max_age}"
+        return resp
+
+
 if STATIC_DIR.exists():
-    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+    app.mount("/static", _CachedStatic(directory=str(STATIC_DIR)), name="static")
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -4157,6 +4176,8 @@ async def admin_settings_background(
             dest = STATIC_DIR / "bg.jpg"
             with dest.open("wb") as fout:
                 shutil.copyfileobj(bg_file.file, fout)
+            from app.utils.images import optimize_jpeg
+            optimize_jpeg(dest)  # slow bazaar internet: keep backgrounds light
     return RedirectResponse(url="/admin/settings?saved=1", status_code=303)
 
 
@@ -4170,6 +4191,8 @@ async def admin_settings_price_background(
             dest = STATIC_DIR / "price-bg.jpg"
             with dest.open("wb") as fout:
                 shutil.copyfileobj(price_bg_file.file, fout)
+            from app.utils.images import optimize_jpeg
+            optimize_jpeg(dest)  # slow bazaar internet: keep backgrounds light
     return RedirectResponse(url="/admin/settings?saved=1", status_code=303)
 
 
